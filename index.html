@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta charset="UTF-8">
+<title>نظام حجوزات عيادة د. وليد</title>
+
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #f4f6f8;
+        margin: 0;
+    }
+
+    /* شاشة الدخول */
+    #loginPage {
+        height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: #0f172a;
+        color: white;
+    }
+
+    .login-box {
+        background: #1e293b;
+        padding: 30px;
+        border-radius: 10px;
+        width: 300px;
+        text-align: center;
+    }
+
+    input, button {
+        padding: 10px;
+        margin: 5px;
+        width: 90%;
+        border-radius: 6px;
+        border: none;
+    }
+
+    button {
+        cursor: pointer;
+        background: #2563eb;
+        color: white;
+    }
+
+    button:hover {
+        background: #1d4ed8;
+    }
+
+    /* النظام */
+    #app {
+        display: none;
+        padding: 20px;
+    }
+
+    .card {
+        background: white;
+        padding: 15px;
+        border-radius: 10px;
+        margin-bottom: 15px;
+        box-shadow: 0 0 10px rgba(0,0,0,0.1);
+    }
+
+    .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .patient {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: #f1f5f9;
+        margin: 5px 0;
+        padding: 8px;
+        border-radius: 6px;
+    }
+
+    .status {
+        font-size: 12px;
+        padding: 3px 6px;
+        border-radius: 5px;
+        background: #ddd;
+    }
+
+    .waiting { background: orange; color: white; }
+    .done { background: green; color: white; }
+    .cancel { background: red; color: white; }
+    .booked { background: blue; color: white; }
+
+    .filters button {
+        width: auto;
+        padding: 8px 12px;
+    }
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginPage">
+    <div class="login-box">
+        <h3>نظام عيادة د. وليد</h3>
+        <input type="password" id="password" placeholder="أدخل كلمة المرور">
+        <button onclick="login()">دخول</button>
+    </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+    <div class="card">
+        <h3>إضافة حجز</h3>
+        <div class="row">
+            <input type="date" id="date">
+            <input type="number" id="limit" placeholder="عدد الحجوزات لليوم">
+        </div>
+
+        <div class="row">
+            <input type="text" id="patientName" placeholder="اسم المريض">
+            <button onclick="addPatient()">إضافة</button>
+        </div>
+
+        <p id="info"></p>
+    </div>
+
+    <div class="card filters">
+        <button onclick="filter('all')">الكل</button>
+        <button onclick="filter('waiting')">انتظار</button>
+        <button onclick="filter('booked')">تم الحجز</button>
+        <button onclick="filter('done')">تم الكشف</button>
+        <button onclick="filter('cancel')">إلغاء</button>
+    </div>
+
+    <div class="card">
+        <h3>المرضى</h3>
+        <div id="list"></div>
+    </div>
+
+</div>
+
+<script>
+
+const PASSWORD = "Doctor walid2026";
+
+let data = JSON.parse(localStorage.getItem("clinicData")) || {};
+let currentFilter = "all";
+let selectedDate = ""; // ⭐ أهم تعديل (تثبيت اليوم الحالي)
+
+function login() {
+    let pass = document.getElementById("password").value;
+
+    if(pass === PASSWORD){
+        sessionStorage.setItem("auth", "true");
+        showApp();
+    } else {
+        alert("كلمة المرور خطأ");
+    }
+}
+
+function showApp(){
+    document.getElementById("loginPage").style.display = "none";
+    document.getElementById("app").style.display = "block";
+}
+
+if(sessionStorage.getItem("auth") === "true"){
+    showApp();
+}
+
+/* =========================
+   جلب أو إنشاء يوم
+========================= */
+function getDateData(date){
+    if(!data[date]){
+        data[date] = {
+            limit: 0,
+            patients: []
+        };
+    }
+    return data[date];
+}
+
+/* =========================
+   اختيار اليوم (FIX مهم)
+========================= */
+document.getElementById("date").addEventListener("change", function(){
+    selectedDate = this.value;
+    render(selectedDate);
+});
+
+/* =========================
+   إضافة مريض (FIX كامل)
+========================= */
+function addPatient(){
+    let date = document.getElementById("date").value;
+    let name = document.getElementById("patientName").value.trim();
+    let limit = document.getElementById("limit").value;
+
+    if(!date || !name){
+        alert("ادخل البيانات كاملة");
+        return;
+    }
+
+    selectedDate = date; // ⭐ تثبيت اليوم الحالي
+
+    let day = getDateData(date);
+
+    // ⭐ منع التكرار
+    let exists = day.patients.some(p => p.name === name);
+    if(exists){
+        alert("هذا الاسم موجود بالفعل في هذا اليوم");
+        return;
+    }
+
+    if(limit){
+        day.limit = parseInt(limit);
+    }
+let activeCount = day.patients.filter(p => p.status !== "cancel").length;
+ if(day.limit > 0 && day.patients.length >= day.limit){
+        alert("تم الوصول للحد الأقصى لهذا اليوم");
+        return;
+    }
+
+    day.patients.push({
+        id: Date.now(),
+        name: name,
+        status: "waiting"
+    });
+
+    save();
+
+    document.getElementById("patientName").value = "";
+
+    render(date);
+}
+
+/* =========================
+   تغيير الحالة
+========================= */
+function changeStatus(date, id, status){
+    let day = getDateData(date);
+
+    let patient = day.patients.find(p => p.id === id);
+
+    if(patient){
+        patient.status = status;
+    }
+
+    save();
+
+    // ⭐ إعادة تشغيل العرض دائمًا
+    render(date);
+}
+
+/* =========================
+   عرض البيانات (FIX نهائي)
+========================= */
+
+
+function render(date){
+
+    if(!date){
+        document.getElementById("list").innerHTML = "";
+        document.getElementById("info").innerText = "اختار يوم";
+        return;
+    }
+
+    let list = document.getElementById("list");
+    list.innerHTML = "";
+
+    let day = getDateData(date);
+
+    let limit = day.limit || 0;
+
+    // ⭐ العدد الفعلي (بدون الملغي)
+    let activeCount = day.patients.filter(p => p.status !== "cancel").length;
+
+    
+    let patients = reorderQueue(day).filter(p => {
+    return currentFilter === "all" ? true : p.status === currentFilter;
+});
+
+    patients.forEach((p) => {
+        let div = document.createElement("div");
+        div.className = "patient";
+
+        div.innerHTML = `
+            <span>
+                رقم ${p.queueNumber} - ${p.name}
+                <span class="status ${p.status}">
+                    ${translateStatus(p.status)}
+                </span>
+            </span>
+
+            <div>
+                <button onclick="changeStatus('${date}', ${p.id}, 'waiting')">انتظار</button>
+                <button onclick="changeStatus('${date}', ${p.id}, 'booked')">تم الحجز</button>
+                <button onclick="changeStatus('${date}', ${p.id}, 'done')">تم الكشف</button>
+                <button onclick="changeStatus('${date}', ${p.id}, 'cancel')">إلغاء</button>
+            </div>
+        `;
+
+        list.appendChild(div);
+    });
+
+    // ⭐ هنا التصحيح الحقيقي
+    document.getElementById("info").innerText =
+        `عدد الحجوزات: ${activeCount} / ${limit || "غير محدد"}`;
+}
+
+/* =========================
+   فلترة
+========================= */
+function filter(type){
+    currentFilter = type;
+    render(selectedDate);
+}
+
+/* =========================
+   حفظ
+========================= */
+function save(){
+    localStorage.setItem("clinicData", JSON.stringify(data));
+}
+
+/* =========================
+   ترجمة الحالات
+========================= */
+function translateStatus(s){
+    switch(s){
+        case "waiting": return "انتظار";
+        case "booked": return "تم الحجز";
+        case "done": return "تم الكشف";
+        case "cancel": return "ملغي";
+        default: return s;
+    }
+}
+function reorderQueue(day){
+    let active = day.patients
+        .filter(p => p.status !== "cancel")
+        .sort((a, b) => a.id - b.id); // يحافظ على ترتيب الدخول
+
+    active.forEach((p, index) => {
+        p.queueNumber = index + 1;
+    });
+
+    return active;
+}
+</script>
+
+</body>
+</html>
